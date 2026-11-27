@@ -1,18 +1,10 @@
-# CAN_BLDC_Driver
+# XIAO CAN Balance Car — STM32F103 motor driver
 
-Firmware for a single-axis BLDC (FOC) driver board built around an
-**STM32F103C6T6** (32 KB flash / 10 KB RAM, LQFP48), a **DRV8313** three-phase
-gate driver and an **AS5600** magnetic encoder.  The board is controlled over
-**classic CAN (1 Mbit/s)** and configured either over CAN or over a **115200
-8N1 UART** console.  Every node address is freely re-assignable and stored in
-flash, so identical hardware can be daisy-chained on one bus.
+**English** · [简体中文](README_CN.md)
 
-The project is an STM32CubeIDE (GCC) project.  It is derived from the
-SimpleFOC-style reference firmware but has been split into BSP / middleware /
-application layers, re-targeted to the C6T6 and given a completely new CAN
-protocol and mode engine.
+This repository contains STM32CubeIDE firmware for the single-axis BLDC driver used with the XIAO CAN Balance Car. The board uses an **STM32F103C6T6**, a **DRV8313** three-phase driver, and an **AS5600** magnetic encoder.
 
----
+The driver accepts motion commands over **1 Mbit/s Classical CAN** and supports configuration over CAN or a **115200 baud, 8N1 UART** console. Boards sharing a CAN bus use distinct node IDs. Motion modes include voltage-based torque, velocity, position, and ratchet.
 
 ## 1. Hardware
 
@@ -59,7 +51,7 @@ protocol and mode engine.
 
 ## 2. Directory layout
 
-```
+```text
 CAN_BLDC_Driver/
 |-- Core/
 |   |-- Inc/            main.h, gpio.h, tim.h, can.h, usart.h, i2c.h,
@@ -78,7 +70,7 @@ CAN_BLDC_Driver/
 |   `-- Application/    motor_app, calibration, safety, app_config, app_types
 |-- CAN_BLDC_Driver.ioc  CubeMX pin/peripheral description (reference only)
 |-- STM32F103C6TX_FLASH.ld
-|-- readme, readme_cn
+|-- README.md, README_CN.md
 ```
 
 Layering rule: `Application` may call `FOC` / `Encoder` / `MotorDriver` /
@@ -87,51 +79,26 @@ Layering rule: `Application` may call `FOC` / `Encoder` / `MotorDriver` /
 
 ---
 
-## 3. Building
+## 3. Build with STM32CubeIDE
 
-1. **STM32CubeIDE**: `File > Import > Existing Projects into Workspace`, select
-   this folder.  The project is already named `CAN_BLDC_Driver` and already
-   references `STM32F103C6TX_FLASH.ld`.  Build with `Project > Build`.
-2. Command line (any arm-none-eabi-gcc >= 10):
+1. Clone or download this repository.
+2. In STM32CubeIDE, open **File → Import → General → Existing Projects into Workspace** and select the repository root.
+3. Import the `CAN_BLDC_Driver` project. Select **Debug** and choose **Project → Build Project**.
+4. Find the generated ELF in `Debug/`. The ELF name follows the imported project name.
 
-   ```
-   arm-none-eabi-gcc -mcpu=cortex-m3 -mthumb -DSTM32F103x6 -DUSE_HAL_DRIVER \
-       -Os -ffunction-sections -fdata-sections \
-       -ICore/Inc -IUser/Application -IUser/FOC -IUser/Encoder \
-       -IUser/MotorDriver -IUser/Communication -IUser/Storage \
-       -IDrivers/STM32F1xx_HAL_Driver/Inc \
-       -IDrivers/STM32F1xx_HAL_Driver/Inc/Legacy \
-       -IDrivers/CMSIS/Device/ST/STM32F1xx/Include -IDrivers/CMSIS/Include \
-       -c <every .c file> ...
-   arm-none-eabi-gcc -mcpu=cortex-m3 -mthumb -TSTM32F103C6TX_FLASH.ld \
-       --specs=nano.specs --specs=nosys.specs -Wl,--gc-sections \
-       startup_stm32f103c6tx.o *.o -lm -o CAN_BLDC_Driver.elf
-   ```
+Use the `STM32F103x6` device define and the project’s `-Os` optimisation setting. The linker script [STM32F103C6TX_FLASH.ld](STM32F103C6TX_FLASH.ld) limits the application to 30 KiB and reserves the last two Flash pages for settings.
 
-Notes:
-
-* The device define must be **`STM32F103x6`** (CMSIS `stm32f1xx.h` selector),
-  not `STM32F103C6Tx`.
-* **`-Os` (or `-O1`) is mandatory.**  At `-O0` the image is ~36 KB and does not
-  fit; at `-Os` it is ~25 KB of the 30 KB usable flash.  Both the Debug and the
-  Release configurations of the `.cproject` are therefore set to `-Os`.
-* Use the linked build output to check Flash (text + data) and RAM (bss + data).
-
-The `.ioc` file documents the CubeMX pin/peripheral setup.  Do not regenerate
-the project blindly: this firmware was written by hand around the generated
-BSP files, and the `User/` folders are not produced by CubeMX.
-
----
+[CAN_BLDC_Driver.ioc](CAN_BLDC_Driver.ioc) records the peripheral and pin configuration. Use the checked-in BSP and application sources when building the firmware.
 
 ## 4. First start-up
 
 1. Power the board with the motor disconnected and open the console
-   (115200 8N1, CR/LF). Use INFO to check the node ID and pole-pair count.
+   (115200 8N1, CR/LF). Use `INFO` to check the node ID and pole-pair count.
 2. Power down before connecting the motor. With the rotor free to move,
-   power up and run CAL. Wait for CAL: OK. Successful alignment saves the
+   power up and run `CAL`. Wait for `CAL: OK`. Successful alignment saves the
    sensor direction and electrical zero automatically.
-3. MODE selects a mode while the bridge is disabled. EN 1 enables the
-   selected mode. T 1.5, V 20, P 1.57 and R 1.57 select and enable their
+3. `MODE` selects a mode while the bridge is disabled. `EN 1` enables the
+   selected mode. `T 1.5`, `V 20`, `P 1.57` and `R 1.57` select and enable their
    respective modes with the supplied targets.
 
 The power stage is always **disabled after reset**, whatever the stored
@@ -167,18 +134,18 @@ Backspace is handled.
 | `HELP` / `?` | command list |
 | `INFO` | firmware, node id, poles, calibration, limits, gains, flash status |
 | `STATUS` | mode, enable, fault, status word, angle, velocity, target, uq |
-| `MODE <0-4>` | set operating mode (`OFF/TORQUE/VELOCITY/POSITION/RATCHET` also accepted) |
+| `MODE <0-4>` | select a mode while output is disabled (`OFF/TORQUE/VELOCITY/POSITION/RATCHET` also accepted) |
 | `EN <0\|1>` | enable / disable the power stage |
 | `T <volt>` | torque mode, target voltage |
 | `V <rad/s>` | velocity mode, target speed |
 | `P <rad>` | position mode, target angle |
 | `R <rad>` | ratchet mode, move the detent grid to an angle |
-| `STOP` | stop the motor and disable the bridge |
+| `STOP` | stop and latch the bridge off until `CLR` |
 | `CAL` | run the interruptible alignment routine |
-| `ZERO` | store the current angle as the zero offset |
+| `ZERO` | set the current angle as zero while output is disabled |
 | `CLR` | clear latched faults |
 | `SAVE` | write parameters and device config to flash |
-| `DEFAULTS` | restore compiled-in defaults (RAM only, use `SAVE` to persist) |
+| `DEFAULTS` | stop and write factory defaults to Flash |
 | `ID <1-127> [SAVE]` | change the CAN node id |
 | `ID?` | print the node id |
 | `POLE <n> [SAVE]` | set the number of pole pairs (1..64) |
@@ -194,8 +161,7 @@ three seconds.
 
 | Pattern | Meaning |
 |---------|---------|
-| off | bridge disabled |
-| solid on | enabled and idle |
+| solid on | bridge enabled |
 | 500 ms blink | idle heartbeat (disabled) |
 | 100 ms blink | latched fault |
 
@@ -212,7 +178,7 @@ Classic (11-bit) identifiers, 8-byte data frames, little endian payload,
 | `0x100` / `0x200` | host -> nodes | legacy SimpleFOC torque broadcast (nodes 1-4 / 5-8), only if `legacy_enable` is set |
 | `0x300 + node` | host -> node | command frame |
 | `0x400 + node` | node -> host | periodic feedback (every 10 ms) |
-| 0x100 + node (1–8) | node -> host | legacy feedback (every 2 ms when enabled) |
+| `0x100 + node` (1–8) | node -> host | legacy feedback (every 2 ms when enabled) |
 | `0x500 + node` | both | configuration request / acknowledge |
 
 Command and configuration frames use the checksum
@@ -242,7 +208,7 @@ flag to stop and save. SET_MODE selects a mode without energising the bridge.
 |------|---------|
 | 0 | current mode |
 | 1 | status bits: 0x01 enabled, 0x02 calibrated, 0x04 fault, 0x08 offline, 0x10 moving, 0x20 sensor OK, 0x40 calibrating |
-| 2 | fault bits: 0x01 sensor, 0x02 driver, 0x04 overcurrent, 0x08 stall, 0x10 offline, 0x20 calibration, 0x40 overvoltage, 0x80 latched stop |
+| 2 | fault bits: 0x01 sensor, 0x02 driver, 0x04 overcurrent, 0x08 stall, 0x10 reserved, 0x20 calibration, 0x40 overvoltage, 0x80 latched stop |
 | 3 | last accepted sequence number |
 | 4..5 | angle, `int16`, 0.01 rad, saturates at the signed limits |
 | 6..7 | velocity, `int16`, 0.1 rad/s |
@@ -253,7 +219,7 @@ Request and acknowledge share the same identifier.
 
 | Byte | Request | Acknowledge |
 |------|---------|-------------|
-| 0 | command | `command | 0x80` |
+| 0 | command | `command \| 0x80` |
 | 1 | argument 0 | status (0 = OK) |
 | 2 | argument 1 | echoed value |
 | 3 | checksum | checksum |
@@ -266,9 +232,9 @@ Request and acknowledge share the same identifier.
 | `SAVE` | 0x03 | none |
 | `FACTORY_RESET` | 0x04 | none, reboots after 100 ms |
 | `REBOOT` | 0x05 | none, reboots after 100 ms |
-| `SET_LIMITS` | 0x06 | `u16 d[1..2]` = volt x 100, `u16 d[4..5]` = rad/s x 10 |
-| `SET_GAINS` | 0x07 | `s16 d[1..2]` = kp x 100, `s16 d[4..5]` = ki x 10, `d[6]` = pos_kp x 10 |
-| `SET_RATCHET` | 0x08 | `u16 d[1..2]` = step x 1000 rad, `u16 d[4..5]` = stiffness x 100, `d[6]` = damping x 100 |
+| `SET_LIMITS` | 0x06 | `u16 d[1..2]` = voltage × 100, `u16 d[4..5]` = speed × 10, `d[6]` = 1 to persist |
+| `SET_GAINS` | 0x07 | `s16 d[1..2]` = kp x 100, `s16 d[4..5]` = ki x 10, `d[6]` = pos_kp × 10, `d[7]` = 1 to persist |
+| `SET_RATCHET` | 0x08 | `u16 d[1..2]` = step x 1000 rad, `u16 d[4..5]` = stiffness x 100, `d[6]` = damping × 100, `d[7]` = 1 to persist |
 | `ZERO` | 0x09 | none |
 | `CALIBRATE` | 0x0A | `d[1] = 0x5A`, `d[2] = 0xA5` as a safety key |
 | `CLEAR_FAULT` | 0x0B | none |
@@ -279,9 +245,9 @@ Acknowledge status: 0 OK, 1 bad id, 2 bad checksum, 3 bad argument,
 
 ### 7.4 Re-addressing a node
 
-```
-host -> 0x500+1 : 01 05 01 xx 00 00 00 00   ; SET_ID -> 5, persist
-node <- 0x500+1 : 81 00 05 xx 00 00 00 00   ; ACK from the OLD address
+```text
+Host → 0x501  01 05 01 05 00 00 00 00   SET_ID to 5, persist
+Node → 0x501  81 00 05 84 00 00 00 00   ACK on the previous address
 ```
 
 On success the firmware switches address and sends the acknowledge on the
@@ -326,7 +292,7 @@ page-level erase when upgrading if the old settings must be retained.
   samples suppress modulation and 50 ms without valid samples latches a fault.
 * Voltages are limited to 0.5 V through Vbus/sqrt(3), about 6.93 V at 12 V.
   The configurable speed limit is 1–400 rad/s. This board uses voltage control.
-  Driver, overcurrent and overvoltage feedback bits are reserved in firmware.
+  The driver, overcurrent, and overvoltage fault bits are reserved in firmware.
 
 ## 10. Tuning notes
 
@@ -341,3 +307,10 @@ page-level erase when upgrading if the old settings must be retained.
   detent; 4.0 / 0.04 with a 15 degree step feels like a mechanical ratchet.
 * `APP_VEL_LPF_ALPHA` (0.25) trades noise against phase lag in the velocity
   estimate.
+
+## License and references
+
+See [LICENSE](LICENSE) for GPL-3.0 and [NOTICE.md](NOTICE.md) for source attribution.
+
+- [Upstream STM32 FOC firmware and CAN protocol](https://github.com/Skythinker616/foc-wheel-legged-robot/tree/master/stm32-foc)
+- [SimpleFOC103 hardware project](https://oshwhub.com/skythinker/simplefoc103)

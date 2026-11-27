@@ -1,16 +1,10 @@
-# CAN_BLDC_Driver
+# XIAO CAN Balance Car · STM32F103 电机驱动固件
 
-基于 **STM32F103C6T6**（32 KB Flash / 10 KB RAM，LQFP48）、**DRV8313** 三相
-栅极驱动和 **AS5600** 磁编码器的单轴 BLDC（FOC）驱动板固件。上位机通过
-**经典 CAN（1 Mbit/s）** 控制电机，也可通过 **115200 8N1 串口** 配置。节点
-地址可任意修改并保存在 Flash 中，因此同一套硬件可以直接挂在同一条总线
-上，按地址区分。
+[English](README.md) · **简体中文**
 
-工程为 STM32CubeIDE（GCC）工程。代码在 SimpleFOC 风格参考固件的基础上做了
-分层重构（BSP / 中间件 / 应用层），重新适配到 C6T6，并重新设计了 CAN 协议
-和运行模式状态机。
+本仓库提供 XIAO CAN Balance Car 的单轴无刷电机驱动固件，工程使用 STM32CubeIDE。驱动板由 **STM32F103C6T6**、**DRV8313** 三相驱动芯片和 **AS5600** 磁编码器组成。
 
----
+主控通过 **1 Mbit/s 经典 CAN** 下发运动命令，参数可通过 CAN 或 **115200 baud、8N1 串口**配置。同一总线上的驱动板使用不同的节点号。固件支持电压式力矩、速度、位置和棘轮模式。
 
 ## 1. 硬件
 
@@ -55,7 +49,7 @@
 
 ## 2. 目录结构
 
-```
+```text
 CAN_BLDC_Driver/
 |-- Core/
 |   |-- Inc/            main.h、gpio.h、tim.h、can.h、usart.h、i2c.h、
@@ -74,7 +68,7 @@ CAN_BLDC_Driver/
 |   `-- Application/    motor_app、calibration、safety、app_config、app_types
 |-- CAN_BLDC_Driver.ioc  CubeMX 引脚/外设描述（仅作参考）
 |-- STM32F103C6TX_FLASH.ld
-|-- readme、readme_cn
+|-- README.md、README_CN.md
 ```
 
 分层约定：`Application` 可以调用 `FOC` / `Encoder` / `MotorDriver` /
@@ -83,45 +77,22 @@ CAN_BLDC_Driver/
 
 ---
 
-## 3. 编译
+## 3. 使用 STM32CubeIDE 构建
 
-1. **STM32CubeIDE**：`File > Import > Existing Projects into Workspace`，
-   选择本目录。工程名已经是 `CAN_BLDC_Driver`，链接脚本已指向
-   `STM32F103C6TX_FLASH.ld`，直接 `Project > Build` 即可。
-2. 命令行（任意 arm-none-eabi-gcc >= 10）：
+1. 克隆或下载本仓库。
+2. 在 STM32CubeIDE 中选择 **File → Import → General → Existing Projects into Workspace**，指向仓库根目录。
+3. 导入 `CAN_BLDC_Driver` 工程，选择 **Debug**，然后执行 **Project → Build Project**。
+4. 在 `Debug/` 目录找到生成的 ELF 文件。文件名取决于导入的工程名。
 
-   ```
-   arm-none-eabi-gcc -mcpu=cortex-m3 -mthumb -DSTM32F103x6 -DUSE_HAL_DRIVER \
-       -Os -ffunction-sections -fdata-sections \
-       -ICore/Inc -IUser/Application -IUser/FOC -IUser/Encoder \
-       -IUser/MotorDriver -IUser/Communication -IUser/Storage \
-       -IDrivers/STM32F1xx_HAL_Driver/Inc \
-       -IDrivers/STM32F1xx_HAL_Driver/Inc/Legacy \
-       -IDrivers/CMSIS/Device/ST/STM32F1xx/Include -IDrivers/CMSIS/Include \
-       -c <所有 .c 文件> ...
-   arm-none-eabi-gcc -mcpu=cortex-m3 -mthumb -TSTM32F103C6TX_FLASH.ld \
-       --specs=nano.specs --specs=nosys.specs -Wl,--gc-sections \
-       startup_stm32f103c6tx.o *.o -lm -o CAN_BLDC_Driver.elf
-   ```
+工程使用 `STM32F103x6` 器件宏和 `-Os` 优化。[链接脚本](STM32F103C6TX_FLASH.ld)将应用区限制在 30 KiB，并将 Flash 最后两页留给设置。
 
-注意：
-
-* 器件宏必须是 **`STM32F103x6`**（CMSIS `stm32f1xx.h` 的选择宏），不是
-  `STM32F103C6Tx`。
-* **必须使用 `-Os` 或 `-O1`**：`-O0` 编译结果约 36 KB，装不进 32 KB Flash；
-  `-Os` 约 28 KB。`.cproject` 的 Debug 和 Release 都已设为 `-Os`。
-* Flash 占用为构建输出中的 text + data，RAM 占用为 data + bss，含链接脚本预留的堆和栈。
-
-`.ioc` 只用于记录 CubeMX 的引脚/外设配置。不建议直接用它重新生成工程——
-本固件是在生成的 BSP 文件之上手写完成的，`User/` 目录不由 CubeMX 产生。
-
----
+[CAN_BLDC_Driver.ioc](CAN_BLDC_Driver.ioc)记录外设和引脚配置。构建固件时使用仓库提供的 BSP 和应用层源码。
 
 ## 4. 首次上电
 
-1. 不接电机上电，打开串口（115200 8N1，CR/LF），用 INFO 查看节点号和极对数。
-2. 断电接上电机。确保转子可自由转动，再上电执行 CAL。出现 CAL: OK 时，方向和电角度零点已经写入 Flash。
-3. 功率级关闭时用 MODE 选择模式，再用 EN 1 使能。T 1.5、V 20、P 1.57 和 R 1.57 会选择并使能对应模式，目标依次是 1.5 V、20 rad/s、1.57 rad 和 1.57 rad。
+1. 不接电机上电，打开串口（115200 8N1，CR/LF），用 `INFO` 查看节点号和极对数。
+2. 断电接上电机。确保转子可自由转动，再上电执行 `CAL`。出现 `CAL: OK` 时，方向和电角度零点已经写入 Flash。
+3. 功率级关闭时用 `MODE` 选择模式，再用 `EN 1` 使能。`T 1.5`、`V 20`、`P 1.57` 和 `R 1.57` 会选择并使能对应模式，目标依次是 1.5 V、20 rad/s、1.57 rad 和 1.57 rad。
 
 无论 Flash 中保存的默认模式是什么，**复位后功率级始终是关闭的**。
 
@@ -140,8 +111,7 @@ CAN_BLDC_Driver/
 `app_types.h` 中还预留了 `MOTOR_MODE_VELOCITY_OPEN` / `POSITION_OPEN`，暂未在
 串口和 CAN 中开放。
 
-除力矩模式外，其他模式都要求已完成标定（`zero_electric_angle` 与
-`sensor_direction` 有效），否则请求被拒绝，LED 保持故障闪烁节奏。
+所有运动模式均要求已完成标定且 AS5600 数据有效。力矩模式的目标值为 q 轴电压，单位为伏特。
 
 ---
 
@@ -154,18 +124,18 @@ CAN_BLDC_Driver/
 | `HELP` / `?` | 命令列表 |
 | `INFO` | 固件、节点号、极对数、标定、限幅、增益、Flash 状态 |
 | `STATUS` | 模式、使能、故障、状态字、角度、转速、目标、uq |
-| `MODE <0-4>` | 设置运行模式（也接受 `OFF/TORQUE/VELOCITY/POSITION/RATCHET`） |
+| `MODE <0-4>` | 在功率级关闭时选择模式（也接受 `OFF/TORQUE/VELOCITY/POSITION/RATCHET`） |
 | `EN <0\|1>` | 使能 / 关闭功率级 |
 | `T <V>` | 力矩模式，设置目标电压 |
 | `V <rad/s>` | 速度模式，设置目标转速 |
 | `P <rad>` | 位置模式，设置目标角度 |
 | `R <rad>` | 棘轮模式，移动格点 |
-| `STOP` | 停机并关闭功率级 |
+| `STOP` | 停机并锁存，使用 `CLR` 解除 |
 | `CAL` | 执行对齐标定 |
-| `ZERO` | 把当前角度记为零点偏移 |
+| `ZERO` | 在功率级关闭时将当前角度设为零点 |
 | `CLR` | 清除锁存故障 |
 | `SAVE` | 参数与设备配置写入 Flash |
-| `DEFAULTS` | 恢复编译期默认值（仅在 RAM，需要 `SAVE` 才持久化） |
+| `DEFAULTS` | 停机并将出厂默认设置写入 Flash |
 | `ID <1-127> [SAVE]` | 修改 CAN 节点地址 |
 | `ID?` | 打印节点地址 |
 | `POLE <n> [SAVE]` | 设置极对数（1..64） |
@@ -180,8 +150,7 @@ CAN_BLDC_Driver/
 
 | 现象 | 含义 |
 |------|------|
-| 熄灭 | 功率级关闭 |
-| 常亮 | 已使能且静止 |
+| 常亮 | 功率级已使能 |
 | 500 ms 闪烁 | 待机心跳（未使能） |
 | 100 ms 闪烁 | 存在锁存故障 |
 
@@ -197,7 +166,7 @@ CAN_BLDC_Driver/
 | `0x100` / `0x200` | 主机 → 节点 | 兼容 SimpleFOC 的力矩广播（节点 1-4 / 5-8），仅当 `legacy_enable` 开启 |
 | `0x300 + 节点号` | 主机 → 节点 | 命令帧 |
 | `0x400 + 节点号` | 节点 → 主机 | 周期反馈（每 10 ms） |
-| 0x100 + 节点号（1–8） | 节点 → 主机 | 旧协议反馈（启用兼容时每 2 ms） |
+| `0x100 + 节点号`（1–8） | 节点 → 主机 | 旧协议反馈（启用兼容时每 2 ms） |
 | `0x500 + 节点号` | 双向 | 配置请求 / 应答 |
 
 命令和配置帧校验和为 d[0] ^ d[1] ^ d[2] ^ d[4] ^ d[5] ^ d[6] ^ d[7]，存放在 d[3]。校验错误的命令帧会丢弃，配置帧返回 CAN_ACK_BAD_CHECKSUM。
@@ -220,7 +189,7 @@ CAN_BLDC_Driver/
 |------|------|
 | 0 | 当前模式 |
 | 1 | 状态位：0x01 使能、0x02 已标定、0x04 故障、0x08 离线、0x10 运动中、0x20 传感器正常、0x40 标定中 |
-| 2 | 故障位：0x01 传感器、0x02 驱动、0x04 过流、0x08 堵转、0x10 离线、0x20 标定、0x40 过压、0x80 停机锁存 |
+| 2 | 故障位：0x01 传感器、0x02 驱动、0x04 过流、0x08 堵转、0x10 预留、0x20 标定、0x40 过压、0x80 停机锁存 |
 | 3 | 最近一次被接受的序号 |
 | 4..5 | 角度，`int16`，0.01 rad，越界时饱和 |
 | 6..7 | 转速，`int16`，0.1 rad/s |
@@ -231,7 +200,7 @@ CAN_BLDC_Driver/
 
 | 字节 | 请求 | 应答 |
 |------|------|------|
-| 0 | 命令码 | `命令码 | 0x80` |
+| 0 | 命令码 | `命令码 \| 0x80` |
 | 1 | 参数 0 | 状态（0 = OK） |
 | 2 | 参数 1 | 回显值 |
 | 3 | 校验和 | 校验和 |
@@ -244,9 +213,9 @@ CAN_BLDC_Driver/
 | `SAVE` | 0x03 | 无 |
 | `FACTORY_RESET` | 0x04 | 无，100 ms 后复位 |
 | `REBOOT` | 0x05 | 无，100 ms 后复位 |
-| `SET_LIMITS` | 0x06 | `u16 d[1..2]` = 电压 x100，`u16 d[4..5]` = 转速 x10 |
-| `SET_GAINS` | 0x07 | `s16 d[1..2]` = kp x100，`s16 d[4..5]` = ki x10，`d[6]` = pos_kp x10 |
-| `SET_RATCHET` | 0x08 | `u16 d[1..2]` = 步距 x1000 rad，`u16 d[4..5]` = 刚度 x100，`d[6]` = 阻尼 x100 |
+| `SET_LIMITS` | 0x06 | `u16 d[1..2]` = 电压 × 100，`u16 d[4..5]` = 转速 × 10，`d[6]` = 1 时保存 |
+| `SET_GAINS` | 0x07 | `s16 d[1..2]` = kp x100，`s16 d[4..5]` = ki x10，`d[6]` = pos_kp × 10，`d[7]` = 1 时保存 |
+| `SET_RATCHET` | 0x08 | `u16 d[1..2]` = 步距 x1000 rad，`u16 d[4..5]` = 刚度 x100，`d[6]` = 阻尼 × 100，`d[7]` = 1 时保存 |
 | `ZERO` | 0x09 | 无 |
 | `CALIBRATE` | 0x0A | `d[1] = 0x5A`、`d[2] = 0xA5` 作为安全码 |
 | `CLEAR_FAULT` | 0x0B | 无 |
@@ -256,9 +225,9 @@ CAN_BLDC_Driver/
 
 ### 7.4 改地址
 
-```
-主机 -> 0x500+1 : 01 05 01 xx 00 00 00 00   ; SET_ID 改为 5 并保存
-节点 <- 0x500+1 : 81 00 05 xx 00 00 00 00   ; 从旧地址返回应答
+```text
+主机 → 0x501  01 05 01 05 00 00 00 00   将节点号改为 5 并保存
+节点 → 0x501  81 00 05 84 00 00 00 00   从旧地址返回应答
 ```
 
 改址成功后，应答仍从旧地址发送。若持久化失败，节点继续使用旧地址。
@@ -298,3 +267,10 @@ legacy_enable 默认开启。1–8 号节点接收 0x100 或 0x200 的电压指�
 * 棘轮：`刚度`（V/rad）与 `阻尼`（V/(rad/s)）构成虚拟棘轮，4.0 / 0.04 配
   15° 步距手感接近机械棘轮。
 * `APP_VEL_LPF_ALPHA`（0.25）用于权衡转速估算的噪声与相位滞后。
+
+## 许可证与参考资料
+
+GPL-3.0 许可文本见 [LICENSE](LICENSE)，源码来源及修改说明见 [NOTICE.md](NOTICE.md)。
+
+- [上游 STM32 FOC 固件与 CAN 协议](https://github.com/Skythinker616/foc-wheel-legged-robot/tree/master/stm32-foc)
+- [立创 SimpleFOC103 驱动板](https://oshwhub.com/skythinker/simplefoc103)
