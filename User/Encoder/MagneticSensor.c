@@ -6,12 +6,14 @@
 
 #define AS5600_STATUS_REGISTER  0x0Bu
 #define AS5600_MAGNET_PRESENT   0x20u
-#define AS5600_MAGNET_RANGE     0x18u
+#define AS5600_MAGNET_TOO_WEAK  0x10u
+#define AS5600_MAGNET_TOO_STRONG 0x08u
 
 long cpr = AS5600_CPR;
 float full_rotation_offset;
 float angle_prev;
 uint8_t magnetic_sensor_ok;
+uint8_t magnet_too_weak; /* diagnostics: AS5600 ML flag (field too weak) */
 
 static uint16_t previous_raw;
 static uint8_t have_sample;
@@ -21,6 +23,7 @@ void MagneticSensor_Init(void)
 {
     have_sample = 0u;
     magnetic_sensor_ok = 0u;
+    magnet_too_weak = 0u;
     full_rotation_offset = 0.0f;
     angle_prev = 0.0f;
     (void)MagneticSensor_Update();
@@ -30,13 +33,26 @@ int MagneticSensor_Update(void)
 {
     uint8_t sample[3];
     magnetic_sensor_ok = 0u;
-    if ((I2C_Soft_Read(AS5600_I2C_ADDR, AS5600_STATUS_REGISTER,
-                       sample, sizeof(sample)) != 0) ||
-        ((sample[0] & (AS5600_MAGNET_PRESENT | AS5600_MAGNET_RANGE)) !=
-          AS5600_MAGNET_PRESENT))
+    if (I2C_Soft_Read(AS5600_I2C_ADDR, AS5600_STATUS_REGISTER,
+                      sample, sizeof(sample)) != 0)
     {
         return -1;
     }
+
+    /* MD (0x20) must be set: a magnet must be detected. ML (0x10, field too
+       weak) only degrades resolution, so it is tolerated -- many bench rigs
+       run with a wide air gap. MH (0x08, field too strong) still invalidates
+       the angle and is treated as a hard fault. */
+    if ((sample[0] & AS5600_MAGNET_PRESENT) == 0u)
+    {
+        return -1;
+    }
+    if ((sample[0] & AS5600_MAGNET_TOO_STRONG) != 0u)
+    {
+        return -1;
+    }
+
+    magnet_too_weak = (uint8_t)(((sample[0] & AS5600_MAGNET_TOO_WEAK) != 0u) ? 1u : 0u);
 
     uint16_t raw = (uint16_t)(((uint16_t)(sample[1] & 0x0Fu) << 8) | sample[2]);
     uint32_t now = HAL_GetTick();

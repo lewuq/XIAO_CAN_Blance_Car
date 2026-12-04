@@ -290,8 +290,9 @@ void UART_Printf(const char *fmt, ...)
             continue;
         }
 
-        uint8_t  zero_pad = 0u;
-        uint16_t width    = 0u;
+        uint8_t  zero_pad  = 0u;
+        uint16_t width     = 0u;
+        uint8_t  precision = 3u; /* printf default for %f */
 
         if (*p == '0')
         {
@@ -302,6 +303,24 @@ void UART_Printf(const char *fmt, ...)
         {
             width = (uint16_t)(width * 10u + (uint16_t)(*p - '0'));
             p++;
+        }
+        /* optional ".<digits>" precision, e.g. "%.2f" or "%6.1f" */
+        if (*p == '.')
+        {
+            p++;
+            precision = 0u;
+            while ((*p >= '0') && (*p <= '9'))
+            {
+                if (precision < 6u)
+                {
+                    precision = (uint8_t)(precision * 10u + (uint8_t)(*p - '0'));
+                }
+                p++;
+            }
+            if (precision > 6u)
+            {
+                precision = 6u;
+            }
         }
 
         uint8_t is_long = 0u;
@@ -350,7 +369,7 @@ void UART_Printf(const char *fmt, ...)
         case 'f':
         {
             float v = (float)va_arg(ap, double);
-            fmt_float(buf, &n, sizeof(buf), v, 3u);
+            fmt_float(buf, &n, sizeof(buf), v, precision);
             break;
         }
         default:
